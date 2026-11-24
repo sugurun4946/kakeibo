@@ -3,9 +3,12 @@ SQLiteは、一言で言うと**「ファイル1つで動く、超軽量で手�
 
 通常のデータベース（MySQLやPostgreSQL、Oracleなど）を使うときは、専用の「データベースサーバー」をパソコンやクラウド上に常に立ち上げておく必要があります。  
 しかし、SQLiteには**専用のサーバーがありません**。データベース全体が、1つの「`.db`」のような普通のファイルとしてそのまま保存されます。
+OSSとして公開されています。パブリックドメインに置かれており、商業利用・非商用利用・改変・再配布・プロプライエタリ（非公開）ソフトウェアへの組み込みなど、ほぼ無制限に利用できます。
+
+通常はSQLite独自のバイナリ形式(B-treeページ構造)で保存されていますが、JSON形式にも対応しています。
 
 ### 2. 何で話そうと思ったか
-開発中の家計簿アプリの簡単な構成
+暇つぶしにちまちま作っているアプリで使っているからですー
 
 ```mermaid
 graph TD
@@ -61,6 +64,98 @@ graph TD
 * **向いていないこと**
   * 数千人〜数万人のユーザーが同時にガンガン書き込みを行うような大規模なWebサービス（アクセスが集中するとロックされて処理が追いつかなくなります）。
   * こういう場合は、クライアント・サーバー型のMySQLやPostgreSQLを使います。
+
+### 6. C++でsqliteを使ってみる
+
+```
+#include <iostream>
+#include <sqlite3.h>
+
+int main()
+{
+    //xxx
+    sqlite3* db = nullptr;
+
+    // データベースを開く（存在しなければ作成）
+    int rc = sqlite3_open("sample.db", &db);
+
+    //データベースへの接続に失敗した場合のエラー処理
+    if (rc != SQLITE_OK) {
+        std::cerr << "DB open error: "
+                  << sqlite3_errmsg(db) << std::endl;
+        sqlite3_close(db);
+        return 1;
+    }
+
+    std::cout << "Database opened!" << std::endl;
+
+    // テーブルを作成(ID, item名、価格からなるテーブル)
+    const char* sql =
+        "CREATE TABLE IF NOT EXISTS expenses ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT,"
+        "item TEXT NOT NULL,"
+        "price INTEGER NOT NULL"
+        ");";
+
+    //エラーメッセージを受け取るための変数
+    char* error_message = nullptr;
+
+    /*sqlite3_exec() はSQL文を実行する関数。引数は5つ(db : 操作対象のデータベース, sql : 実行するSQL文, 
+    nullptr : 結果を受け取るコールバック関数（今回は使わない）, nullptr : コールバック関数に渡す追加データ, &error_message : エラー情報を受け取る)*/
+    rc = sqlite3_exec(db, sql, nullptr, nullptr, &error_message);
+
+    //テーブル作成のSQLを実行
+    if (rc != SQLITE_OK) {
+        std::cerr << "SQL error: "
+                  << error_message << std::endl;
+        sqlite3_free(error_message); //SQLの実行に失敗した場合の処理
+    }
+
+    // データ追加① : ランチのデータを追加
+    sql = "INSERT INTO expenses (item, price) "
+          "VALUES ('Lunch', 1000);";
+    // SQL文の実行
+    rc = sqlite3_exec(db, sql, nullptr, nullptr, &error_message);
+
+    // データを追加② : ディナーのデータを追加
+    sql = "INSERT INTO expenses (item, price) "
+      "VALUES ('Dinner', 1500);";
+    // SQL文の実行
+    rc = sqlite3_exec(db, sql, nullptr, nullptr, &error_message);
+
+    //INSERTに失敗した場合のエラー処理
+    if (rc != SQLITE_OK) {
+        std::cerr << "Insert error: "
+                  << error_message << std::endl;
+        sqlite3_free(error_message);
+    }
+
+    //データを取得するSQLを用意
+    sql = "SELECT * FROM expenses;";
+
+    //SELECTでデータを取得したら呼び出されるコールバック関数(画面にデータを表示する)
+    auto callback = [](void*, int argc,
+                       char** argv, char** column_name) -> int
+    {
+        for (int i = 0; i < argc; i++) {
+            std::cout << column_name[i]
+                      << ": "
+                      << (argv[i] ? argv[i] : "NULL")
+                      << " ";
+        }
+
+        std::cout << std::endl;
+        return 0;
+    };
+
+    sqlite3_exec(db, sql, callback, nullptr, &error_message);
+
+    // データベースを閉じる
+    sqlite3_close(db);
+
+    return 0;
+}
+```
 
 ### 6. ACIDの担保
 #### 1. Atomicity（原子性 / A）
