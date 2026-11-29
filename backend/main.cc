@@ -9,8 +9,8 @@ int main()
     ExpenseManager manager;
 
     // 起動時にデータベースを初期化し、保存されているデータを読み込む
-    manager.initDb(); //データベースの初期化関数
-    manager.loadFromDb();//保存されているデータベースを
+    manager.initDb();     // データベースの初期化関数
+    manager.loadFromDb(); // 保存されているデータベースを
 
     while (true)
     {
@@ -19,11 +19,13 @@ int main()
         std::cout << "2: 一覧\n";
         std::cout << "3: 削除\n";
         std::cout << "4: Excel用CSV出力\n";
-        std::cout << "5: 終了\n";
+        std::cout << "5: 月別集計\n";
+        std::cout << "6: 終了\n";
 
         int menu;
         // 入力エラー（文字入力など）による無限ループを防ぐ対策
-        if (!(std::cin >> menu)) {
+        if (!(std::cin >> menu))
+        {
             std::cout << "数値入力をしてください。\n";
             std::cin.clear();
             std::cin.ignore(10000, '\n');
@@ -50,11 +52,15 @@ int main()
             break;
 
         case 5:
+            manager.showMonthlyTotals();
+            break;
+
+        case 6:
             std::cout << "アプリケーションを終了します。\n";
             return 0;
 
         default:
-            std::cout << "無効な入力です。1〜5の数値を入力してください。\n";
+            std::cout << "無効な入力です。1〜6の数値を入力してください。\n";
             break;
         }
     }

@@ -39,34 +39,27 @@ void ExpenseManager::addExpense()
     case 1:
         expense.category = Category::Food;
         break;
-
     case 2:
         expense.category = Category::Entertainment;
         break;
-
     case 3:
         expense.category = Category::DailyNecessities;
         break;
-
     case 4:
         expense.category = Category::Transportation;
         break;
-
     case 5:
         expense.category = Category::Medical;
         break;
-
     case 6:
         expense.category = Category::Telecommunications;
         break;
     case 7:
         expense.category = Category::Utilities;
         break;
-
     case 8:
         expense.category = Category::Other;
         break;
-
     default:
         expense.category = Category::Other;
         break;
@@ -130,11 +123,12 @@ void ExpenseManager::addExpense()
 
     std::cout << "メモを入力してください" << std::endl;
     std::cin >> expense.memo;
-// --- ここからSQLiteへのインサート処理 ---
-    const char* sql = "INSERT INTO expenses (date, amount, item, category, tax_type, tax_rate, memo) VALUES (?, ?, ?, ?, ?, ?, ?);";
-    sqlite3_stmt* stmt;
+    // --- ここからSQLiteへのインサート処理 ---
+    const char *sql = "INSERT INTO expenses (date, amount, item, category, tax_type, tax_rate, memo) VALUES (?, ?, ?, ?, ?, ?, ?);";
+    sqlite3_stmt *stmt;
 
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK)
+    {
         sqlite3_bind_text(stmt, 1, expense.date.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(stmt, 2, expense.amount);
         sqlite3_bind_text(stmt, 3, expense.item.c_str(), -1, SQLITE_TRANSIENT);
@@ -143,11 +137,14 @@ void ExpenseManager::addExpense()
         sqlite3_bind_text(stmt, 6, taxRateStr.c_str(), -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt, 7, expense.memo.c_str(), -1, SQLITE_TRANSIENT);
 
-        if (sqlite3_step(stmt) == SQLITE_DONE) {
+        if (sqlite3_step(stmt) == SQLITE_DONE)
+        {
             // データベースに挿入された自動採番のIDを取得してセット
             expense.id = static_cast<int>(sqlite3_last_insert_rowid(db));
             std::cout << "登録完了\n";
-        } else {
+        }
+        else
+        {
             std::cout << "登録失敗\n";
         }
     }
@@ -254,7 +251,8 @@ void ExpenseManager::exportCsv()
 {
     // 出力するファイルを開く
     std::ofstream file("expenses.csv");
-    if (!file.is_open()) {
+    if (!file.is_open())
+    {
         std::cout << "CSVファイルの作成に失敗しました\n";
         return;
     }
@@ -266,20 +264,22 @@ void ExpenseManager::exportCsv()
     file << "日付,税込金額,税抜金額,品名,カテゴリ,税区分,税率,メモ\n";
 
     // SQLiteから全データを取得するクエリ
-    const char* sql = "SELECT date, amount, item, category, tax_type, tax_rate, memo FROM expenses;";
-    sqlite3_stmt* stmt;
+    const char *sql = "SELECT date, amount, item, category, tax_type, tax_rate, memo FROM expenses;";
+    sqlite3_stmt *stmt;
 
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
-        while (sqlite3_step(stmt) == SQLITE_ROW) {
-            std::string date = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK)
+    {
+        while (sqlite3_step(stmt) == SQLITE_ROW)
+        {
+            std::string date = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 0));
             int amount = sqlite3_column_int(stmt, 1);
-            std::string item = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 2));
-            std::string category = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3));
-            std::string tax_type = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4));
-            std::string tax_rate = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5));
-            
-            const unsigned char* memoText = sqlite3_column_text(stmt, 6);
-            std::string memo = memoText ? reinterpret_cast<const char*>(memoText) : "";
+            std::string item = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 2));
+            std::string category = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 3));
+            std::string tax_type = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 4));
+            std::string tax_rate = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 5));
+
+            const unsigned char *memoText = sqlite3_column_text(stmt, 6);
+            std::string memo = memoText ? reinterpret_cast<const char *>(memoText) : "";
 
             // 税込・税抜の計算用に一時的な構造体を作る
             Expense e;
@@ -300,7 +300,9 @@ void ExpenseManager::exportCsv()
                  << tax_rate << ","
                  << memo << "\n";
         }
-    } else {
+    }
+    else
+    {
         std::cout << "データベースからのエクスポートに失敗しました\n";
     }
 
@@ -351,17 +353,76 @@ int ExpenseManager::getAmountExcludingTax(const Expense &expense)
     case TaxRate::Tax8:
         rate = 1.08;
         break;
-
     case TaxRate::Tax10:
         rate = 1.10;
         break;
-
     default:
         rate = 1.10;
         break;
     }
-
     return static_cast<int>(expense.amount / rate);
+}
+
+bool ExpenseManager::deleteExpenseById(int id)
+{
+    if (!db)
+        return false;
+
+    const char *sql = "DELETE FROM expenses WHERE id = ?;";
+    sqlite3_stmt *stmt = nullptr;
+
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+    {
+        return false;
+    }
+
+    sqlite3_bind_int(stmt, 1, id);
+
+    bool ok = false;
+    if (sqlite3_step(stmt) == SQLITE_DONE)
+    {
+        for (auto it = expenses.begin(); it != expenses.end(); ++it)
+        {
+            if (it->id == id)
+            {
+                expenses.erase(it);
+                break;
+            }
+        }
+        ok = true;
+    }
+
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+// 月ごと集計の関数
+std::map<std::string, long long, std::greater<std::string>> ExpenseManager::getMonthlyTotals()
+{
+    std::map<std::string, long long, std::greater<std::string>> totals;
+    for (const auto &exp : expenses)
+    {
+        if (exp.date.size() < 7)
+            continue;
+        const std::string ym = exp.date.substr(0, 7);
+        totals[ym] += getAmountIncludingTax(exp);
+    }
+    return totals;
+}
+
+void ExpenseManager::showMonthlyTotals()
+{
+    const auto totals = getMonthlyTotals();
+    std::cout << "\n===== 月別集計 =====\n";
+    if (totals.empty())
+    {
+        std::cout << "集計できるデータがありません。\n";
+        return;
+    }
+    for (const auto &[ym, total] : totals)
+    {
+        std::cout << ym << " : " << total << " 円\n";
+    }
 }
 
 void ExpenseManager::loadCsv()
@@ -403,9 +464,7 @@ void ExpenseManager::loadCsv()
         std::getline(ss, taxRateStr, ',');
         std::getline(ss, e.memo);
 
-        // -------------------------
         // category復元
-        // -------------------------
         if (categoryStr == "食費")
             e.category = Category::Food;
         else if (categoryStr == "娯楽・交際費")
@@ -423,34 +482,28 @@ void ExpenseManager::loadCsv()
         else
             e.category = Category::Other;
 
-        // -------------------------
         // taxType復元
-        // -------------------------
         e.taxtype = (taxTypeStr == "税込")
                         ? TaxType::Included
                         : TaxType::Excluded;
 
-        // -------------------------
         // taxRate復元
-        // -------------------------
         e.taxrate =
             (taxRateStr == "8%")
                 ? TaxRate::Tax8
                 : TaxRate::Tax10;
 
-        // -------------------------
         // vectorに復元
-        // -------------------------
         expenses.push_back(e);
     }
 
     std::cout << "CSV読み込み完了: " << expenses.size() << "件\n";
 }
 
-
-    void ExpenseManager::deleteExpense()
+void ExpenseManager::deleteExpense()
 {
-    if (expenses.empty()) {
+    if (expenses.empty())
+    {
         std::cout << "削除するデータがありません\n";
         return;
     }
@@ -459,7 +512,8 @@ void ExpenseManager::loadCsv()
     std::cout << "削除する番号を入力してください: ";
     std::cin >> index;
 
-    if (index < 0 || index >= static_cast<int>(expenses.size())) {
+    if (index < 0 || index >= static_cast<int>(expenses.size()))
+    {
         std::cout << "無効な番号です\n";
         return;
     }
@@ -468,22 +522,25 @@ void ExpenseManager::loadCsv()
     int targetId = expenses[index].id;
 
     // データベースから削除
-    const char* sql = "DELETE FROM expenses WHERE id = ?;";
-    sqlite3_stmt* stmt;
+    const char *sql = "DELETE FROM expenses WHERE id = ?;";
+    sqlite3_stmt *stmt;
 
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) == SQLITE_OK)
+    {
         sqlite3_bind_int(stmt, 1, targetId);
-        if (sqlite3_step(stmt) == SQLITE_DONE) {
+        if (sqlite3_step(stmt) == SQLITE_DONE)
+        {
             // メモリ上（vector）からも削除
             expenses.erase(expenses.begin() + index);
             std::cout << "削除しました\n";
-        } else {
+        }
+        else
+        {
             std::cout << "データベースからの削除に失敗しました\n";
         }
     }
     sqlite3_finalize(stmt);
 }
-
 
 void ExpenseManager::initDb()
 {
@@ -493,7 +550,7 @@ void ExpenseManager::initDb()
         return;
     }
 
-    const char* sql =
+    const char *sql =
         "CREATE TABLE IF NOT EXISTS expenses ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT,"
         "date TEXT,"
@@ -507,56 +564,50 @@ void ExpenseManager::initDb()
     sqlite3_exec(db, sql, nullptr, nullptr, nullptr);
 }
 
-//FFI用の関数(税込みの計算)
-extern "C" {
-    int32_t c_get_amount_including_tax(int32_t amount, int32_t tax_type_raw, int32_t tax_rate_raw) {
-        ExpenseManager manager;
-        Expense expense;
-        
-        expense.amount = amount;
-        expense.taxtype = (tax_type_raw == 1) ? TaxType::Included : TaxType::Excluded;
-        expense.taxrate = (tax_rate_raw == 1) ? TaxRate::Tax8 : TaxRate::Tax10;
-
-        return manager.getAmountIncludingTax(expense);
-    }
-}
-
-// ExpenseManager.cc の末尾などに追加
-
 void ExpenseManager::loadFromDb()
 {
     expenses.clear();
 
-    const char* sql = "SELECT id, date, amount, item, category, tax_type, tax_rate, memo FROM expenses;";
-    sqlite3_stmt* stmt;
+    const char *sql = "SELECT id, date, amount, item, category, tax_type, tax_rate, memo FROM expenses;";
+    sqlite3_stmt *stmt;
 
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+    {
         std::cout << "データ読み込み失敗\n";
         return;
     }
 
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
+    while (sqlite3_step(stmt) == SQLITE_ROW)
+    {
         Expense e;
         e.id = sqlite3_column_int(stmt, 0);
-        e.date = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+        e.date = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 1));
         e.amount = sqlite3_column_int(stmt, 2);
-        e.item = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3));
-        
-        std::string categoryStr = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 4));
-        std::string taxTypeStr = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 5));
-        std::string taxRateStr = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 6));
-        
-        const unsigned char* memoText = sqlite3_column_text(stmt, 7);
-        e.memo = memoText ? reinterpret_cast<const char*>(memoText) : "";
+        e.item = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 3));
 
-        if (categoryStr == "食費") e.category = Category::Food;
-        else if (categoryStr == "娯楽・交際費") e.category = Category::Entertainment;
-        else if (categoryStr == "日用品費") e.category = Category::DailyNecessities;
-        else if (categoryStr == "交通費") e.category = Category::Transportation;
-        else if (categoryStr == "医療費") e.category = Category::Medical;
-        else if (categoryStr == "通信費") e.category = Category::Telecommunications;
-        else if (categoryStr == "水道光熱費") e.category = Category::Utilities;
-        else e.category = Category::Other;
+        std::string categoryStr = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 4));
+        std::string taxTypeStr = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 5));
+        std::string taxRateStr = reinterpret_cast<const char *>(sqlite3_column_text(stmt, 6));
+
+        const unsigned char *memoText = sqlite3_column_text(stmt, 7);
+        e.memo = memoText ? reinterpret_cast<const char *>(memoText) : "";
+
+        if (categoryStr == "食費")
+            e.category = Category::Food;
+        else if (categoryStr == "娯楽・交際費")
+            e.category = Category::Entertainment;
+        else if (categoryStr == "日用品費")
+            e.category = Category::DailyNecessities;
+        else if (categoryStr == "交通費")
+            e.category = Category::Transportation;
+        else if (categoryStr == "医療費")
+            e.category = Category::Medical;
+        else if (categoryStr == "通信費")
+            e.category = Category::Telecommunications;
+        else if (categoryStr == "水道光熱費")
+            e.category = Category::Utilities;
+        else
+            e.category = Category::Other;
 
         e.taxtype = (taxTypeStr == "税込") ? TaxType::Included : TaxType::Excluded;
         e.taxrate = (taxRateStr == "8%") ? TaxRate::Tax8 : TaxRate::Tax10;
@@ -568,9 +619,61 @@ void ExpenseManager::loadFromDb()
     std::cout << "データベース読み込み完了: " << expenses.size() << "件\n";
 }
 
-//デストラクタ
-ExpenseManager::~ExpenseManager() {
-    if (db) {
+bool ExpenseManager::addExpenseRecord(
+    const std::string &date,
+    int amount,
+    const std::string &item,
+    Category category,
+    TaxType taxtype,
+    TaxRate taxrate,
+    const std::string &memo)
+{
+    Expense expense{};
+    expense.date = date;
+    expense.amount = amount;
+    expense.item = item;
+    expense.category = category;
+    expense.taxtype = taxtype;
+    expense.taxrate = taxrate;
+    expense.memo = memo;
+
+    std::string taxTypeStr = TaxTypeToString(taxtype);
+    std::string taxRateStr = TaxRateToString(taxrate);
+
+    const char *sql =
+        "INSERT INTO expenses (date, amount, item, category, tax_type, tax_rate, memo) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?);";
+    sqlite3_stmt *stmt = nullptr;
+
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+    {
+        return false;
+    }
+
+    sqlite3_bind_text(stmt, 1, expense.date.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int(stmt, 2, expense.amount);
+    sqlite3_bind_text(stmt, 3, expense.item.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 4, categoryToString(expense.category).c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 5, taxTypeStr.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 6, taxRateStr.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 7, expense.memo.c_str(), -1, SQLITE_TRANSIENT);
+
+    bool ok = (sqlite3_step(stmt) == SQLITE_DONE);
+    if (ok)
+    {
+        expense.id = static_cast<int>(sqlite3_last_insert_rowid(db));
+        expenses.push_back(expense);
+    }
+
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
+// デストラクタ
+ExpenseManager::~ExpenseManager()
+{
+    if (db)
+    {
         sqlite3_close(db);
     }
 }

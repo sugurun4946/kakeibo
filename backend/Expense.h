@@ -4,8 +4,8 @@
 // 税込みか税抜きか
 enum class TaxType
 {
-    Included, // 税込
-    Excluded  // 税抜
+    Included, // Included Tax
+    Excluded  // Excluded Tax
 };
 
 // 消費税率
@@ -31,12 +31,12 @@ enum class Category
 // 家計簿の構造体定義
 struct Expense
 {
-    int id;            // 追加: データベースのIDを保持する
-    std::string date;  // 日付
-    int amount;        // 金額
+    int id;            // Data ID
+    std::string date;  // Date
+    int amount;        // amount
     std::string item;  // 品名
-    Category category; // カテゴリ
-    TaxType taxtype;   // 税率
+    Category category; // Category
+    TaxType taxtype;   // Tax rate
     TaxRate taxrate;   // 税込みか税抜きか
-    std::string memo;  // メモ
+    std::string memo;  // Memo
 };
