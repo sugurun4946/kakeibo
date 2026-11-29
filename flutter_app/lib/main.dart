@@ -1,24 +1,5 @@
-import 'dart:ffi' as ffi;
-import 'dart:io';
 import 'package:flutter/material.dart';
-
-// ─── FFI設定 ───
-typedef CGetAmountFunc = ffi.Int32 Function(ffi.Int32, ffi.Int32, ffi.Int32);
-typedef DartGetAmountFunc = int Function(int, int, int);
-
-int callCplusplusCalculation(int price, int type, int rate) {
-  try {
-    final cppLibPath = '${Directory.current.path}/libnative_expense.so';
-    final dylib = ffi.DynamicLibrary.open(cppLibPath);
-    final DartGetAmountFunc getAmountIncludingTax = dylib
-        .lookup<ffi.NativeFunction<CGetAmountFunc>>('c_get_amount_including_tax')
-        .asFunction();
-    return getAmountIncludingTax(price, type, rate);
-  } catch (e) {
-    print('❌ C++の呼び出しに失敗: $e');
-    return 0;
-  }
-}
+import 'native_expense_bridge.dart';
 
 void main() {
   runApp(const MyApp());
@@ -52,23 +33,48 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  // 履歴データ
+  late final NativeExpenseBridge _bridge;
+
   final List<Map<String, dynamic>> _history = [
     {
       'title': 'カフェ・ランチ',
       'date': '今日',
       'amount': '¥ 1,200',
       'color': Colors.orangeAccent,
-      'icon': Icons.restaurant
+      'icon': Icons.restaurant,
     },
     {
       'title': '交通費（ICチャージ）',
       'date': '昨日',
       'amount': '¥ 3,000',
       'color': Colors.blueAccent,
-      'icon': Icons.train
+      'icon': Icons.train,
     },
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _bridge = NativeExpenseBridge(NativeExpenseBridge.resolveDefaultLibraryPath());
+    try {
+      _bridge.init();
+    } catch (e) {
+      debugPrint('FFI init failed: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    _bridge.dispose();
+    super.dispose();
+  }
+
+  String _todayString() {
+    final now = DateTime.now();
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    return '${now.year}-$m-$d';
+  }
 
   void _showInputBottomSheet() {
     showModalBottomSheet(
@@ -80,17 +86,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       builder: (BuildContext context) {
         return _ExpenseInputForm(
-          // カテゴリ名、アイコン、色も受け取るように拡張
-          onSave: (price, type, rate, categoryName, categoryIcon, categoryColor) {
-            int resultAmount = callCplusplusCalculation(price, type, rate);
+          onSave: (price, type, rate, categoryId, categoryName, categoryIcon, categoryColor) {
+            final resultAmount = _bridge.calcIncludingTax(price, type, rate);
+            final saved = _bridge.addExpense(
+              date: _todayString(),
+              amount: price,
+              item: categoryName,
+              categoryRaw: categoryId,
+              taxTypeRaw: type,
+              taxRateRaw: rate,
+              memo: '',
+            );
+            if (!saved) {
+              debugPrint('SQLiteへの保存に失敗しました');
+            }
 
             setState(() {
               _history.insert(0, {
-                'title': categoryName, // 選択したカテゴリ名
+                'title': categoryName,
                 'date': 'たった今',
-                'amount': '¥ $resultAmount', // C++が計算した結果
-                'color': categoryColor, // 選択した色
-                'icon': categoryIcon, // 選択したアイコン
+                'amount': '¥ $resultAmount',
+                'color': categoryColor,
+                'icon': categoryIcon,
               });
             });
           },
@@ -113,12 +130,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('こんにちは、Suguru さん', style: TextStyle(color: Colors.grey, fontSize: 16)),
-            const SizedBox(height: 8),
             const Text('今月の資産状況', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
             const SizedBox(height: 24),
-
-            // 総残高カード
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(24),
@@ -129,13 +142,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(24),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF4F46E5).withOpacity(0.3),
-                    blurRadius: 20,
-                    offset: const Offset(0, 10),
-                  )
-                ],
               ),
               child: const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,8 +153,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
             const SizedBox(height: 32),
-
-            // 履歴ヘッダー
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -166,14 +170,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
             const SizedBox(height: 12),
-
-            // 動的な支出履歴リスト
             ..._history.map((item) => _buildHistoryItem(
-                  item['icon'],
-                  item['title'],
-                  item['date'],
-                  item['amount'],
-                  item['color'],
+                  item['icon'] as IconData,
+                  item['title'] as String,
+                  item['date'] as String,
+                  item['amount'] as String,
+                  item['color'] as Color,
                 )),
           ],
         ),
@@ -199,7 +201,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: iconBg.withOpacity(0.2),
+              color: iconBg.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(icon, color: iconBg),
@@ -222,9 +224,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 }
 
-// ─── 入力フォーム（カテゴリ選択対応版） ───
 class _ExpenseInputForm extends StatefulWidget {
-  final Function(int price, int type, int rate, String catName, IconData catIcon, Color catColor) onSave;
+  final void Function(
+    int price,
+    int type,
+    int rate,
+    int categoryId,
+    String categoryName,
+    IconData categoryIcon,
+    Color categoryColor,
+  ) onSave;
+
   const _ExpenseInputForm({required this.onSave});
 
   @override
@@ -233,19 +243,18 @@ class _ExpenseInputForm extends StatefulWidget {
 
 class _ExpenseInputFormState extends State<_ExpenseInputForm> {
   final _priceController = TextEditingController();
-  int _selectedType = 2; // デフォルト：税抜
-  int _selectedRate = 2; // デフォルト：10%
+  int _selectedType = 2;
+  int _selectedRate = 2;
 
-  // カテゴリ定義のリスト
-  final List<Map<String, dynamic>> _categories = [
-    {'name': '食費', 'icon': Icons.restaurant, 'color': Colors.orangeAccent},
-    {'name': '交通費', 'icon': Icons.train, 'color': Colors.blueAccent},
-    {'name': '衣服・雑貨', 'icon': Icons.shopping_bag, 'color': Colors.purpleAccent},
-    {'name': '趣味・娯楽', 'icon': Icons.sports_esports, 'color': Colors.pinkAccent},
-    {'name': '日用品', 'icon': Icons.chair, 'color': Colors.tealAccent},
-  ];
-  
-  int _selectedCategoryIndex = 0; // 初期値：食費
+final List<Map<String, dynamic>> _categories = [
+  {'id': 1, 'name': '食費', 'icon': Icons.restaurant, 'color': Colors.orangeAccent},
+  {'id': 4, 'name': '交通費', 'icon': Icons.train, 'color': Colors.blueAccent},
+  {'id': 8, 'name': '衣服・雑貨', 'icon': Icons.shopping_bag, 'color': Colors.purpleAccent},
+  {'id': 2, 'name': '趣味・娯楽', 'icon': Icons.sports_esports, 'color': Colors.pinkAccent},
+  {'id': 3, 'name': '日用品', 'icon': Icons.chair, 'color': Colors.tealAccent},
+];
+
+  int _selectedCategoryIndex = 0;
 
   @override
   void dispose() {
@@ -257,7 +266,9 @@ class _ExpenseInputFormState extends State<_ExpenseInputForm> {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(
-        top: 24, left: 24, right: 24,
+        top: 24,
+        left: 24,
+        right: 24,
         bottom: MediaQuery.of(context).viewInsets.bottom + 24,
       ),
       child: Column(
@@ -266,8 +277,6 @@ class _ExpenseInputFormState extends State<_ExpenseInputForm> {
         children: [
           const Text('支出の記録', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
           const SizedBox(height: 20),
-
-          // 金額入力フィールド
           TextField(
             controller: _priceController,
             keyboardType: TextInputType.number,
@@ -283,8 +292,6 @@ class _ExpenseInputFormState extends State<_ExpenseInputForm> {
             ),
           ),
           const SizedBox(height: 20),
-
-          // 🆕 カテゴリ選択（横スクロール）
           const Text('カテゴリ', style: TextStyle(color: Colors.grey, fontSize: 14)),
           const SizedBox(height: 8),
           SizedBox(
@@ -295,16 +302,17 @@ class _ExpenseInputFormState extends State<_ExpenseInputForm> {
               itemBuilder: (context, index) {
                 final cat = _categories[index];
                 final isSelected = _selectedCategoryIndex == index;
+                final catColor = cat['color'] as Color;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8.0),
                   child: ChoiceChip(
-                    avatar: Icon(cat['icon'], color: isSelected ? Colors.white : cat['color'], size: 18),
-                    label: Text(cat['name']),
+                    avatar: Icon(cat['icon'] as IconData, color: isSelected ? Colors.white : catColor, size: 18),
+                    label: Text(cat['name'] as String),
                     selected: isSelected,
                     onSelected: (bool selected) {
                       if (selected) setState(() => _selectedCategoryIndex = index);
                     },
-                    selectedColor: cat['color'].withOpacity(0.8),
+                    selectedColor: catColor.withValues(alpha: 0.8),
                     backgroundColor: const Color(0xFF12141C),
                     labelStyle: TextStyle(color: isSelected ? Colors.white : Colors.grey, fontWeight: FontWeight.bold),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -314,32 +322,26 @@ class _ExpenseInputFormState extends State<_ExpenseInputForm> {
             ),
           ),
           const SizedBox(height: 20),
-
-          // 税区分
           const Text('税区分', style: TextStyle(color: Colors.grey, fontSize: 14)),
           const SizedBox(height: 8),
           Row(
             children: [
-              _buildChoiceChip('税込 (1)', 1, _selectedType == 1, () => setState(() => _selectedType = 1)),
+              _buildChoiceChip('税込 (1)', _selectedType == 1, () => setState(() => _selectedType = 1)),
               const SizedBox(width: 12),
-              _buildChoiceChip('税抜 (2)', 2, _selectedType == 2, () => setState(() => _selectedType = 2)),
+              _buildChoiceChip('税抜 (2)', _selectedType == 2, () => setState(() => _selectedType = 2)),
             ],
           ),
           const SizedBox(height: 20),
-
-          // 税率区分
           const Text('税率', style: TextStyle(color: Colors.grey, fontSize: 14)),
           const SizedBox(height: 8),
           Row(
             children: [
-              _buildChoiceChip('軽税 8% (1)', 1, _selectedRate == 1, () => setState(() => _selectedRate = 1)),
+              _buildChoiceChip('軽税 8% (1)', _selectedRate == 1, () => setState(() => _selectedRate = 1)),
               const SizedBox(width: 12),
-              _buildChoiceChip('標準 10% (2)', 2, _selectedRate == 2, () => setState(() => _selectedRate = 2)),
+              _buildChoiceChip('標準 10% (2)', _selectedRate == 2, () => setState(() => _selectedRate = 2)),
             ],
           ),
           const SizedBox(height: 32),
-
-          // 保存ボタン
           SizedBox(
             width: double.infinity,
             height: 56,
@@ -347,15 +349,14 @@ class _ExpenseInputFormState extends State<_ExpenseInputForm> {
               onPressed: () {
                 final price = int.tryParse(_priceController.text) ?? 0;
                 final selectedCat = _categories[_selectedCategoryIndex];
-                
-                // 選択したカテゴリ情報も一緒に渡す
                 widget.onSave(
-                  price, 
-                  _selectedType, 
+                  price,
+                  _selectedType,
                   _selectedRate,
-                  selectedCat['name'],
-                  selectedCat['icon'],
-                  selectedCat['color']
+                  selectedCat['id'] as int,
+                  selectedCat['name'] as String,
+                  selectedCat['icon'] as IconData,
+                  selectedCat['color'] as Color,
                 );
                 Navigator.pop(context);
               },
@@ -371,7 +372,7 @@ class _ExpenseInputFormState extends State<_ExpenseInputForm> {
     );
   }
 
-  Widget _buildChoiceChip(String label, int value, bool isSelected, VoidCallback onSelected) {
+  Widget _buildChoiceChip(String label, bool isSelected, VoidCallback onSelected) {
     return ChoiceChip(
       label: Text(label),
       selected: isSelected,
